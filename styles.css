@@ -101,3 +101,9 @@ input[type=number] { font: inherit; padding: 10px; border-radius: 10px; border: 
 #toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 20px); transform: translateX(-50%) translateY(120px);
   background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; transition: transform .25s; z-index: 9; font-size: 15px; max-width: 90vw; }
 #toast.show { transform: translateX(-50%) translateY(0); }
+
+/* Sit-ups / Push-ups switch */
+.seg { display: flex; gap: 4px; padding: 4px; margin: 14px 0 4px; background: var(--line); border-radius: 14px; }
+.seg button { flex: 1; min-height: 44px; padding: 8px; border-radius: 11px; background: transparent; color: var(--muted); font-size: 17px; }
+.seg button.on { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
+.seg .ck { color: var(--green); }

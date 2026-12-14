@@ -1,17 +1,28 @@
 'use strict';
-// Sit-Up Timer — beep every N seconds, count goes up by 1 at each beep, Stop when you can't keep up.
+// Sit-Up & Push-Up Timer — beep every N seconds, count goes up by 1 at each beep, Stop when you can't keep up.
 // All data stays on the device (localStorage). Export/Import JSON for backups.
 
 const KEY = 'situp-timer-v1';
 const PRESETS = [3, 4, 5, 6, 7, 8, 10, 12, 15];
-const DEFAULT_SETTINGS = { threshold: 5, readySecs: 5, volume: 0.9, accentEvery: 10, pitch: 880 };
+const DEFAULT_SETTINGS = { exercise: 'situp', thresholds: { situp: 5, pushup: 5 }, readySecs: 5, volume: 0.9, accentEvery: 10, pitch: 880 };
+// Each exercise has its own interval, history, bests and streak.
+const EX = {
+  situp: { name: 'Sit-ups', one: 'sit-up', many: 'sit-ups' },
+  pushup: { name: 'Push-ups', one: 'push-up', many: 'push-ups' },
+};
 
 // ---------- storage ----------
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY)) || {};
-    return { sessions: Array.isArray(d.sessions) ? d.sessions : [], settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}) } };
-  } catch { return { sessions: [], settings: { ...DEFAULT_SETTINGS } }; }
+    const st = { ...DEFAULT_SETTINGS, ...(d.settings || {}) };
+    // migrate v1 (sit-ups only): one global threshold, sessions without an exercise
+    st.thresholds = { ...DEFAULT_SETTINGS.thresholds, ...(st.thresholds || {}) };
+    if (typeof st.threshold === 'number') { st.thresholds.situp = st.threshold; delete st.threshold; }
+    if (!EX[st.exercise]) st.exercise = 'situp';
+    const sessions = (Array.isArray(d.sessions) ? d.sessions : []).map((x) => ({ exercise: 'situp', ...x }));
+    return { sessions, settings: st };
+  } catch { return { sessions: [], settings: structuredClone(DEFAULT_SETTINGS) }; }
 }
 let db = load();
 function save() { localStorage.setItem(KEY, JSON.stringify(db)); }
@@ -30,16 +41,20 @@ const fmtSecs = (t) => `${+t}s`;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2200); }
 
-const sessionsFor = (thr) => db.sessions.filter((s) => s.threshold === thr).sort((a, b) => a.startedAt - b.startedAt);
+const curEx = () => db.settings.exercise;
+const ex = (k = curEx()) => EX[k] || EX.situp;
+const curThr = () => db.settings.thresholds[curEx()];
+const mine = (e = curEx()) => db.sessions.filter((s) => s.exercise === e);
+const sessionsFor = (thr, e = curEx()) => mine(e).filter((s) => s.threshold === thr).sort((a, b) => a.startedAt - b.startedAt);
 const best = (list) => list.reduce((m, s) => (!m || s.count > m.count ? s : m), null);
-const todays = () => db.sessions.filter((s) => s.date === dayKey());
+const todays = () => mine().filter((s) => s.date === dayKey());
 function dailyBest(list) { // [{date, count}] best per day, sorted
   const m = new Map();
   for (const s of list) if (!m.has(s.date) || m.get(s.date) < s.count) m.set(s.date, s.count);
   return [...m.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([date, count]) => ({ date, count }));
 }
 function streak() { // consecutive days with a session, ending today (or yesterday if today not done yet)
-  const days = new Set(db.sessions.map((s) => s.date));
+  const days = new Set(mine().map((s) => s.date));
   const d = new Date(); if (!days.has(dayKey(d))) d.setDate(d.getDate() - 1);
   let n = 0; while (days.has(dayKey(d))) { n++; d.setDate(d.getDate() - 1); }
   return n;
@@ -51,7 +66,7 @@ function trend(list) { // avg of daily bests in last 7 days vs the 7 days before
   const prev = db_.filter((p) => { const d = daysBetween(p.date, today); return d >= 7 && d < 14; }).map((p) => p.count);
   return { recent: avg(recent), prev: avg(prev) };
 }
-function usedThresholds() { return [...new Set(db.sessions.map((s) => s.threshold))].sort((a, b) => a - b); }
+function usedThresholds() { return [...new Set(mine().map((s) => s.threshold))].sort((a, b) => a - b); }
 
 // ---------- audio ----------
 let ctx = null, master = null;
@@ -101,17 +116,19 @@ function go(v) { view = v; render(); window.scrollTo(0, 0); }
 function render() { ({ home, run: runView, done, history, settings })[view](); }
 
 function home() {
-  const s = db.settings, thr = s.threshold;
+  const s = db.settings, thr = curThr(), E = ex();
   const list = sessionsFor(thr), pb = best(list), last = list[list.length - 1];
   const t = todays(), doneToday = t.length > 0, tBest = best(t);
   const st = streak();
   const custom = !PRESETS.includes(thr);
   app.innerHTML = `
-    <div class="row spread"><div><h1>Sit-Up Timer</h1><div class="muted small">${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</div></div>
+    <div class="row spread"><div><h1>Rep Timer</h1><div class="muted small">${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</div></div>
       <div style="text-align:right"><div class="num" style="font-size:24px;font-weight:700">🔥 ${st}</div><div class="tiny muted">day streak</div></div></div>
 
+    ${exSwitch()}
+
     <div class="card status ${doneToday ? 'done' : ''}"><span class="dot"></span><div>
-      ${doneToday ? `<b>Done today</b> — ${tBest.count} sit-ups at ${fmtSecs(tBest.threshold)}${t.length > 1 ? ` <span class="muted small">(${t.length} sessions)</span>` : ''}`
+      ${doneToday ? `<b>Done today</b> — ${tBest.count} ${tBest.count === 1 ? E.one : E.many} at ${fmtSecs(tBest.threshold)}${t.length > 1 ? ` <span class="muted small">(${t.length} sessions)</span>` : ''}`
                   : `<b>Not done yet today</b> <span class="muted small">— one session a day</span>`}
     </div></div>
 
@@ -127,7 +144,7 @@ function home() {
     </div>
 
     <div style="margin:18px 0 8px"><button class="primary big" id="start">Start · beep every ${fmtSecs(thr)}</button></div>
-    <p class="tiny muted" style="text-align:center">Do one sit-up between beeps. Count goes up at each beep. Tap <b>Stop</b> when you can't keep up — the session is saved.</p>
+    <p class="tiny muted" style="text-align:center">Do one ${E.one} between beeps. Count goes up at each beep. Tap <b>Stop</b> when you can't keep up — the session is saved.</p>
 
     ${list.length ? `<div class="card chart"><div class="row spread"><b>Progress at ${fmtSecs(thr)}</b><span class="tiny muted">best per day</span></div>${chart(dailyBest(list).slice(-30))}</div>` : ''}
 
@@ -141,19 +158,35 @@ function home() {
       v = Math.round(parseFloat(ans) * 10) / 10;
       if (!(v >= 1 && v <= 60)) return toast('Enter a number from 1 to 60');
     }
-    db.settings.threshold = +v; save(); render();
+    db.settings.thresholds[curEx()] = +v; save(); render();
   });
+  wireSwitch();
   $('#start').onclick = startRun;
   $('#hist').onclick = () => { histThr = thr; go('history'); };
   $('#set').onclick = () => go('settings');
 }
 
+// Sit-ups / Push-ups switch (a ✓ marks the ones done today)
+function exSwitch() {
+  const today = dayKey();
+  return `<div class="seg" role="tablist">${Object.entries(EX).map(([k, e]) => {
+    const done = db.sessions.some((s) => s.exercise === k && s.date === today);
+    return `<button role="tab" aria-selected="${k === curEx()}" class="${k === curEx() ? 'on' : ''}" data-ex="${k}">${e.name}${done ? ' <span class="ck">✓</span>' : ''}</button>`;
+  }).join('')}</div>`;
+}
+function wireSwitch(before) {
+  app.querySelectorAll('[data-ex]').forEach((b) => b.onclick = () => {
+    if (b.dataset.ex === curEx()) return;
+    db.settings.exercise = b.dataset.ex; save(); if (before) before(); render();
+  });
+}
+
 // ---------- the timer ----------
 function startRun() {
   audio(); newMaster(); keepAwake(true);
-  const T = db.settings.threshold, ready = db.settings.readySecs;
+  const T = curThr(), ready = db.settings.readySecs;
   const now = ctx.currentTime + 0.1;
-  run = { T, t0: now + ready, startedAt: Date.now() + ready * 1000, ready, nextReady: 0, nextBeep: 1, shown: -1, raf: 0, timer: 0 };
+  run = { T, exercise: curEx(), t0: now + ready, startedAt: Date.now() + ready * 1000, ready, nextReady: 0, nextBeep: 1, shown: -1, raf: 0, timer: 0 };
   // countdown ticks are scheduled up front; "go" beep at t0
   for (let i = 0; i < ready; i++) beep(now + i, 'ready');
   beep(run.t0, 'go');
@@ -193,10 +226,10 @@ const RING_C = 2 * Math.PI * 45;
 function setRing(el, frac) { if (el) el.style.strokeDashoffset = String(RING_C * (1 - frac)); }
 
 function runView() {
-  const list = sessionsFor(run.T), pb = best(list);
+  const list = sessionsFor(run.T, run.exercise), pb = best(list), E = ex(run.exercise);
   app.innerHTML = `
     <div class="run">
-      <div class="muted">${pb ? `Best at ${fmtSecs(run.T)}: <b>${pb.count}</b>` : `First session at ${fmtSecs(run.T)}`}</div>
+      <div class="muted"><b>${E.name}</b> · ${pb ? `Best at ${fmtSecs(run.T)}: <b>${pb.count}</b>` : `First session at ${fmtSecs(run.T)}`}</div>
       <div class="ringwrap">
         <svg viewBox="0 0 100 100"><circle class="ring-bg" cx="50" cy="50" r="45" fill="none" stroke-width="6"/>
           <circle id="ringfg" class="ring-fg" cx="50" cy="50" r="45" fill="none" stroke-width="6" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C}"/></svg>
@@ -212,10 +245,10 @@ function stopRun() {
   const el = ctx.currentTime - run.t0;
   const count = el < 0 ? null : currentCount();
   clearInterval(run.timer); cancelAnimationFrame(run.raf); killMaster(); keepAwake(false);
-  const T = run.T, startedAt = run.startedAt; run = null;
+  const T = run.T, startedAt = run.startedAt, exercise = run.exercise; run = null;
   if (count === null) { toast('Cancelled — nothing saved'); return go('home'); }
-  const prevBest = best(sessionsFor(T));
-  const s = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, date: dayKey(new Date(startedAt)), startedAt, threshold: T, count, durationSec: Math.round(el * 10) / 10 };
+  const prevBest = best(sessionsFor(T, exercise));
+  const s = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, date: dayKey(new Date(startedAt)), startedAt, exercise, threshold: T, count, durationSec: Math.round(el * 10) / 10 };
   db.sessions.push(s); save();
   lastSaved = { s, prevBest };
   go('done');
@@ -223,7 +256,7 @@ function stopRun() {
 
 function done() {
   const { s, prevBest } = lastSaved;
-  const list = sessionsFor(s.threshold);
+  const list = sessionsFor(s.threshold, s.exercise), E = ex(s.exercise);
   const prevLast = list.filter((x) => x.id !== s.id).pop();
   const isPB = !prevBest || s.count > prevBest.count;
   let cmp = '';
@@ -234,7 +267,7 @@ function done() {
   app.innerHTML = `
     <h1 style="text-align:center">Session saved</h1>
     <div class="done-count">${s.count}</div>
-    <p style="text-align:center" class="muted">sit-ups · beep every ${fmtSecs(s.threshold)} · ${fmtDur(s.durationSec)}</p>
+    <p style="text-align:center" class="muted">${s.count === 1 ? E.one : E.many} · beep every ${fmtSecs(s.threshold)} · ${fmtDur(s.durationSec)}</p>
     <p style="text-align:center">${cmp}</p>
     ${d !== null ? `<p style="text-align:center" class="small">vs last time (${prevLast.count}): <b class="${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '+' : ''}${d}</b></p>` : ''}
     ${list.length > 1 ? `<div class="card chart"><b>Progress at ${fmtSecs(s.threshold)}</b>${chart(dailyBest(list).slice(-30))}</div>` : ''}
@@ -266,14 +299,14 @@ function chart(points) {
   const pbV = Math.max(...points.map((p) => p.count));
   const dots = points.map((p) => `<circle class="${p.count === pbV ? 'pb' : 'pt'}" cx="${x(p.date)}" cy="${y(p.count)}" r="${p.count === pbV ? 5 : 3.5}"><title>${fmtDay(p.date)}: ${p.count}</title></circle>`).join('');
   const lab = `<text class="axis" x="${L}" y="${H - 6}">${fmtDay(first)}</text>` + (first !== last ? `<text class="axis" x="${W - R}" y="${H - 6}" text-anchor="end">${fmtDay(last)}</text>` : '');
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sit-ups per day">${g}${avgPath ? `<path class="avg" d="${avgPath}"/>` : ''}${points.length > 1 ? `<path class="line" d="${path}"/>` : ''}${dots}${lab}</svg>
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Reps per day">${g}${avgPath ? `<path class="avg" d="${avgPath}"/>` : ''}${points.length > 1 ? `<path class="line" d="${path}"/>` : ''}${dots}${lab}</svg>
     <div class="legend"><span><i></i>best that day</span>${avgPath ? '<span><i class="a"></i>5-day average</span>' : ''}<span>○ personal best</span></div>`;
 }
 function niceStep(max) { const raw = max / 4, p = 10 ** Math.floor(Math.log10(raw)), n = raw / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p; }
 
 // ---------- calendar (last 10 weeks) ----------
 function calendar() {
-  const days = new Map(); for (const s of db.sessions) days.set(s.date, Math.max(days.get(s.date) || 0, s.count));
+  const days = new Map(); for (const s of mine()) days.set(s.date, Math.max(days.get(s.date) || 0, s.count));
   const today = new Date(), start = new Date(today); start.setDate(start.getDate() - start.getDay() - 7 * 9); // Sunday 9 weeks ago
   let h = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d) => `<div class="h">${d}</div>`).join('');
   for (let d = new Date(start); d <= today || d.getDay() !== 0; d.setDate(d.getDate() + 1)) {
@@ -285,17 +318,19 @@ function calendar() {
 
 function history() {
   const thrs = usedThresholds();
-  if (histThr === null || !thrs.includes(histThr)) histThr = thrs.includes(db.settings.threshold) ? db.settings.threshold : thrs[0] ?? null;
+  if (histThr === null || !thrs.includes(histThr)) histThr = thrs.includes(curThr()) ? curThr() : thrs[0] ?? null;
+  const E = ex();
   const list = histThr !== null ? sessionsFor(histThr) : [];
   const pb = best(list), tr = trend(list), first = list[0];
   const tDelta = tr.recent !== null && tr.prev !== null ? tr.recent - tr.prev : null;
-  const totalDays = new Set(db.sessions.map((s) => s.date)).size;
+  const totalDays = new Set(mine().map((s) => s.date)).size;
   const byDay = new Map();
-  for (const s of [...db.sessions].sort((a, b) => b.startedAt - a.startedAt)) { if (!byDay.has(s.date)) byDay.set(s.date, []); byDay.get(s.date).push(s); }
+  for (const s of [...mine()].sort((a, b) => b.startedAt - a.startedAt)) { if (!byDay.has(s.date)) byDay.set(s.date, []); byDay.get(s.date).push(s); }
 
   app.innerHTML = `
-    <div class="row spread"><h1>History</h1><button class="ghost icon" id="back">‹ Back</button></div>
-    ${!thrs.length ? '<div class="card"><p>No sessions yet. Do your first one and it shows up here.</p></div>' : `
+    <div class="row spread"><h1>${E.name} history</h1><button class="ghost icon" id="back">‹ Back</button></div>
+    ${exSwitch()}
+    ${!thrs.length ? '<div class="card"><p>No ${E.many} sessions yet. Do your first one and it shows up here.</p></div>' : `
     <div class="chips" style="margin-top:8px">${thrs.map((t) => `<button class="chip ${t === histThr ? 'on' : ''}" data-h="${t}">${fmtSecs(t)}</button>`).join('')}</div>
     <div class="stats" style="margin-top:12px">
       <div class="stat"><div class="v">${pb.count}</div><div class="l">Personal best · ${fmtDay(pb.date)}</div></div>
@@ -318,15 +353,16 @@ function history() {
       <input type="file" id="file" accept="application/json,.json" hidden /></div>`;
 
   $('#back').onclick = () => go('home');
+  wireSwitch(() => { histThr = null; });
   app.querySelectorAll('[data-h]').forEach((b) => b.onclick = () => { histThr = +b.dataset.h; render(); });
   app.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => {
     const s = db.sessions.find((x) => x.id === b.dataset.del);
-    if (!s || !confirm(`Delete ${s.count} sit-ups at ${fmtSecs(s.threshold)} on ${fmtDay(s.date)}?`)) return;
+    if (!s || !confirm(`Delete ${s.count} ${ex(s.exercise).many} at ${fmtSecs(s.threshold)} on ${fmtDay(s.date)}?`)) return;
     db.sessions = db.sessions.filter((x) => x.id !== s.id); save(); render();
   });
-  $('#exp').onclick = () => download(`situps-backup-${dayKey()}.json`, JSON.stringify({ app: 'situp-timer', version: 1, exportedAt: new Date().toISOString(), ...db }, null, 2), 'application/json');
-  $('#csv').onclick = () => download(`situps-${dayKey()}.csv`, 'date,time,interval_sec,count,duration_sec\n' +
-    [...db.sessions].sort((a, b) => a.startedAt - b.startedAt).map((s) => [s.date, new Date(s.startedAt).toTimeString().slice(0, 5), s.threshold, s.count, s.durationSec].join(',')).join('\n'), 'text/csv');
+  $('#exp').onclick = () => download(`reps-backup-${dayKey()}.json`, JSON.stringify({ app: 'situp-timer', version: 1, exportedAt: new Date().toISOString(), ...db }, null, 2), 'application/json');
+  $('#csv').onclick = () => download(`reps-${dayKey()}.csv`, 'date,time,exercise,interval_sec,count,duration_sec\n' +
+    [...db.sessions].sort((a, b) => a.startedAt - b.startedAt).map((s) => [s.date, new Date(s.startedAt).toTimeString().slice(0, 5), s.exercise, s.threshold, s.count, s.durationSec].join(',')).join('\n'), 'text/csv');
   $('#imp').onclick = () => $('#file').click();
   $('#file').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
@@ -334,7 +370,7 @@ function history() {
       const d = JSON.parse(await f.text());
       if (!Array.isArray(d.sessions)) throw new Error('bad file');
       const ids = new Set(db.sessions.map((s) => s.id)); let n = 0;
-      for (const s of d.sessions) if (s && s.id && !ids.has(s.id) && typeof s.count === 'number' && typeof s.threshold === 'number' && /^\d{4}-\d\d-\d\d$/.test(s.date)) { db.sessions.push(s); n++; }
+      for (const s of d.sessions) if (s && s.id && !ids.has(s.id) && typeof s.count === 'number' && typeof s.threshold === 'number' && /^\d{4}-\d\d-\d\d$/.test(s.date)) { db.sessions.push({ exercise: 'situp', ...s }); n++; }
       save(); toast(`Imported ${n} new session${n === 1 ? '' : 's'}`); render();
     } catch { toast('Could not read that file'); }
   };

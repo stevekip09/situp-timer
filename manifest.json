@@ -1,7 +1,7 @@
 {
-  "name": "Sit-Up Timer",
-  "short_name": "Sit-Ups",
-  "description": "Beep every N seconds, one sit-up per beep, track daily progress by interval.",
+  "name": "Rep Timer — Sit-ups & Push-ups",
+  "short_name": "Reps",
+  "description": "Beep every N seconds, one sit-up or push-up per beep, track daily progress by interval.",
   "display": "standalone",
   "start_url": "./",
   "scope": "./",

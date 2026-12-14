@@ -1,6 +1,6 @@
 // Network-first service worker: always fetch the latest files when online,
 // fall back to the cached copy when offline.
-const CACHE = 'situp-timer-v1';
+const CACHE = 'situp-timer-v2';
 self.addEventListener('install', (e) => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', (e) => {
