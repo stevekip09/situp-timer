@@ -3,6 +3,7 @@
 // All data stays on the device (localStorage). Export/Import JSON for backups.
 
 const KEY = 'situp-timer-v1';
+const VERSION = '3 · Sit-ups & Push-ups';
 const PRESETS = [3, 4, 5, 6, 7, 8, 10, 12, 15];
 const DEFAULT_SETTINGS = { exercise: 'situp', thresholds: { situp: 5, pushup: 5 }, readySecs: 5, volume: 0.9, accentEvery: 10, pitch: 880 };
 // Each exercise has its own interval, history, bests and streak.
@@ -403,6 +404,7 @@ function settings() {
       <b style="color:var(--ink)">Tips</b>
       <p>The screen stays on during a session. Keep the app open — if the phone locks, beeps pause.</p>
       <p>Add to Home Screen from Safari (Share → Add to Home Screen) so your history is kept safely.</p>
+      <p class="tiny">App version ${VERSION}</p>
     </div>`;
   $('#back').onclick = () => go('home');
   const set = (k, v) => { db.settings[k] = v; save(); render(); };
@@ -415,4 +417,9 @@ function settings() {
 function testBeep() { audio(); const t = ctx.currentTime + 0.05; beep(t, 'normal'); beep(t + 0.5, 'accent'); }
 
 render();
-if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
+  // when a new version takes over, reload once so it shows straight away (never mid-session)
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && !run) { reloaded = true; location.reload(); } });
+}
