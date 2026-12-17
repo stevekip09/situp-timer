@@ -3,13 +3,14 @@
 // All data stays on the device (localStorage). Export/Import JSON for backups.
 
 const KEY = 'situp-timer-v1';
-const VERSION = '4 · How to use';
+const VERSION = '5 · Squats';
 const PRESETS = [3, 4, 5, 6, 7, 8, 10, 12, 15];
-const DEFAULT_SETTINGS = { exercise: 'situp', thresholds: { situp: 5, pushup: 5 }, readySecs: 5, volume: 0.9, accentEvery: 10, pitch: 880 };
+const DEFAULT_SETTINGS = { exercise: 'situp', thresholds: { situp: 5, pushup: 5, squat: 5 }, readySecs: 5, volume: 0.9, accentEvery: 10, pitch: 880 };
 // Each exercise has its own interval, history, bests and streak.
 const EX = {
   situp: { name: 'Sit-ups', one: 'sit-up', many: 'sit-ups' },
   pushup: { name: 'Push-ups', one: 'push-up', many: 'push-ups' },
+  squat: { name: 'Squats', one: 'squat', many: 'squats' },
 };
 
 // ---------- storage ----------
@@ -170,7 +171,7 @@ function home() {
   if ($('#help2')) $('#help2').onclick = () => go('help');
 }
 
-// Sit-ups / Push-ups switch (a ✓ marks the ones done today)
+// Sit-ups / Push-ups / Squats switch (a ✓ marks the ones done today)
 function exSwitch() {
   const today = dayKey();
   return `<div class="seg" role="tablist">${Object.entries(EX).map(([k, e]) => {
@@ -392,7 +393,7 @@ function help() {
 
     ${sec('⏱ How the timer works', `
       <ol>
-        <li>Pick <b>Sit-ups</b> or <b>Push-ups</b> at the top.</li>
+        <li>Pick <b>Sit-ups</b>, <b>Push-ups</b> or <b>Squats</b> at the top.</li>
         <li>Pick how often it beeps under <b>Beep every</b> (e.g. 5s), or tap <b>Other…</b> for any time from 1 to 60 seconds.</li>
         <li>Tap <b>Start</b>. After a short get-ready countdown (low ticks) there's a high <b>go</b> beep.</li>
         <li>Do <b>one rep between beeps</b>. The counter goes up by 1 at every beep. Every 10th beep is a double beep, to help you keep count.</li>
@@ -401,8 +402,8 @@ function help() {
       <p>Tapped Start by mistake? Stop during the countdown saves nothing, and the result screen has <b>Discard this session</b>.</p>`, true)}
 
     ${sec('📈 Tracking your progress', `
-      <p>Do one session a day. Home shows whether you've done today's, and your 🔥 <b>day streak</b>. A ✓ on Sit-ups / Push-ups means that one is done today.</p>
-      <p>Sit-ups and push-ups are tracked separately, and so is each beep time: 40 reps at 3s and 40 reps at 6s are different results.</p>
+      <p>Do one session a day. Home shows whether you've done today's, and your 🔥 <b>day streak</b>. A ✓ on Sit-ups, Push-ups or Squats means that one is done today.</p>
+      <p>Each exercise is tracked separately, and so is each beep time: 40 reps at 3s and 40 reps at 6s are different results.</p>
       <p><b>History</b> shows, for each beep time: your personal best, your average over the last 7 days compared with the week before (▲ means improving), a chart of your best each day, a calendar of the days you trained, and every session (✕ deletes one).</p>
       <p>Tip: stick to one beep time for a few weeks so the chart shows a clear trend. When it gets easy, try a shorter beep time.</p>`)}
 

@@ -104,7 +104,7 @@ input[type=number] { font: inherit; padding: 10px; border-radius: 10px; border: 
 
 /* Sit-ups / Push-ups switch */
 .seg { display: flex; gap: 4px; padding: 4px; margin: 14px 0 4px; background: var(--line); border-radius: 14px; }
-.seg button { flex: 1; min-height: 44px; padding: 8px; border-radius: 11px; background: transparent; color: var(--muted); font-size: 17px; }
+.seg button { flex: 1; min-height: 44px; padding: 8px 4px; border-radius: 11px; background: transparent; color: var(--muted); font-size: 16px; white-space: nowrap; }
 .seg button.on { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
 .seg .ck { color: var(--green); }
 
