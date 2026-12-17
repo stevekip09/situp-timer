@@ -3,7 +3,7 @@
 // All data stays on the device (localStorage). Export/Import JSON for backups.
 
 const KEY = 'situp-timer-v1';
-const VERSION = '3 · Sit-ups & Push-ups';
+const VERSION = '4 · How to use';
 const PRESETS = [3, 4, 5, 6, 7, 8, 10, 12, 15];
 const DEFAULT_SETTINGS = { exercise: 'situp', thresholds: { situp: 5, pushup: 5 }, readySecs: 5, volume: 0.9, accentEvery: 10, pitch: 880 };
 // Each exercise has its own interval, history, bests and streak.
@@ -114,7 +114,7 @@ document.addEventListener('visibilitychange', () => { if (run && document.visibi
 // ---------- views ----------
 let view = 'home', histThr = null, run = null, lastSaved = null;
 function go(v) { view = v; render(); window.scrollTo(0, 0); }
-function render() { ({ home, run: runView, done, history, settings })[view](); }
+function render() { ({ home, run: runView, done, history, settings, help })[view](); }
 
 function home() {
   const s = db.settings, thr = curThr(), E = ex();
@@ -149,7 +149,8 @@ function home() {
 
     ${list.length ? `<div class="card chart"><div class="row spread"><b>Progress at ${fmtSecs(thr)}</b><span class="tiny muted">best per day</span></div>${chart(dailyBest(list).slice(-30))}</div>` : ''}
 
-    <div class="tabs"><button class="ghost" id="hist">📈 History</button><button class="ghost" id="set">⚙︎ Settings</button></div>`;
+    ${!db.sessions.length ? `<button class="card newhere" id="help2"><b>New here?</b> <span class="muted">Read how it works and how your progress is saved ›</span></button>` : ''}
+    <div class="tabs"><button class="ghost" id="hist"><span class="ti">📈</span>History</button><button class="ghost" id="help"><span class="ti">❓</span>How to use</button><button class="ghost" id="set"><span class="ti">⚙︎</span>Settings</button></div>`;
 
   app.querySelectorAll('[data-thr]').forEach((b) => b.onclick = () => {
     let v = b.dataset.thr;
@@ -165,6 +166,8 @@ function home() {
   $('#start').onclick = startRun;
   $('#hist').onclick = () => { histThr = thr; go('history'); };
   $('#set').onclick = () => go('settings');
+  $('#help').onclick = () => go('help');
+  if ($('#help2')) $('#help2').onclick = () => go('help');
 }
 
 // Sit-ups / Push-ups switch (a ✓ marks the ones done today)
@@ -379,6 +382,60 @@ function history() {
 function download(name, text, type) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+
+function help() {
+  const sec = (title, body, open = false) => `<details class="card help" ${open ? 'open' : ''}><summary>${title}</summary><div class="helpbody">${body}</div></details>`;
+  app.innerHTML = `
+    <div class="row spread"><h1>How to use</h1><button class="ghost icon" id="back">‹ Back</button></div>
+    <p class="muted small">Tap a heading to open it.</p>
+
+    ${sec('⏱ How the timer works', `
+      <ol>
+        <li>Pick <b>Sit-ups</b> or <b>Push-ups</b> at the top.</li>
+        <li>Pick how often it beeps under <b>Beep every</b> (e.g. 5s), or tap <b>Other…</b> for any time from 1 to 60 seconds.</li>
+        <li>Tap <b>Start</b>. After a short get-ready countdown (low ticks) there's a high <b>go</b> beep.</li>
+        <li>Do <b>one rep between beeps</b>. The counter goes up by 1 at every beep. Every 10th beep is a double beep, to help you keep count.</li>
+        <li>When you can't finish a rep before the next beep, tap <b>Stop</b>. Your session is saved with the date, the beep time and your count.</li>
+      </ol>
+      <p>Tapped Start by mistake? Stop during the countdown saves nothing, and the result screen has <b>Discard this session</b>.</p>`, true)}
+
+    ${sec('📈 Tracking your progress', `
+      <p>Do one session a day. Home shows whether you've done today's, and your 🔥 <b>day streak</b>. A ✓ on Sit-ups / Push-ups means that one is done today.</p>
+      <p>Sit-ups and push-ups are tracked separately, and so is each beep time: 40 reps at 3s and 40 reps at 6s are different results.</p>
+      <p><b>History</b> shows, for each beep time: your personal best, your average over the last 7 days compared with the week before (▲ means improving), a chart of your best each day, a calendar of the days you trained, and every session (✕ deletes one).</p>
+      <p>Tip: stick to one beep time for a few weeks so the chart shows a clear trend. When it gets easy, try a shorter beep time.</p>`)}
+
+    ${sec('📱 Put it on your iPhone', `
+      <ol>
+        <li>Open this page in <b>Safari</b>.</li>
+        <li>Tap <b>Share</b> → <b>Add to Home Screen</b>.</li>
+        <li>From now on, always open it from that icon. It opens full screen and works offline.</li>
+      </ol>
+      <p>Turn the volume up. The screen stays on during a session, but keep the app open: if the phone locks, the beeps pause.</p>`)}
+
+    ${sec('🔒 Where your progress is saved', `
+      <p><b>Your history is saved only on your own phone.</b> There are no accounts, and nothing is sent to a server. Nobody else can see your results, and you can't see theirs.</p>
+      <p><b>Other people using the app don't affect your progress.</b> Everyone who opens the link starts with their own empty history on their own phone.</p>
+      <p><b>App updates keep your history.</b> When a new version comes out, your sessions stay.</p>`)}
+
+    ${sec('⚠️ What can erase your progress', `
+      <ul>
+        <li>Deleting the Home Screen app, or clearing Safari's website data in iPhone Settings.</li>
+        <li>Switching between the Home Screen app and a Safari tab: they keep <b>separate</b> histories. Always use the same one.</li>
+        <li>Getting a new phone: history doesn't move across by itself.</li>
+        <li>Sharing one phone: two people would share one history, since there's no way to switch users.</li>
+      </ul>`)}
+
+    ${sec('💾 Back up your progress', `
+      <p>Every week or two, go to <b>History</b> → <b>Export backup</b> and save the file somewhere safe, like iCloud Drive or Files.</p>
+      <p>To restore it, for example on a new phone, open the app there and tap <b>History</b> → <b>Import backup</b>, then pick the file. Importing adds sessions you don't already have and never deletes any.</p>
+      <p><b>Export CSV</b> gives a spreadsheet of all your sessions.</p>`)}
+
+    <p class="tiny muted" style="text-align:center;margin-top:16px">App version ${VERSION}</p>
+    <div style="margin-top:8px"><button class="primary big" id="gohome">Got it</button></div>`;
+  $('#back').onclick = () => go('home');
+  $('#gohome').onclick = () => go('home');
 }
 
 function settings() {

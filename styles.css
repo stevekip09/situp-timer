@@ -107,3 +107,16 @@ input[type=number] { font: inherit; padding: 10px; border-radius: 10px; border: 
 .seg button { flex: 1; min-height: 44px; padding: 8px; border-radius: 11px; background: transparent; color: var(--muted); font-size: 17px; }
 .seg button.on { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
 .seg .ck { color: var(--green); }
+
+/* How to use */
+.tabs button { padding: 8px 4px; font-size: 14px; display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap; }
+.tabs .ti { font-size: 20px; line-height: 1.1; }
+.newhere { display: block; width: 100%; text-align: left; font-weight: 400; color: var(--ink); }
+details.help { padding: 0; }
+details.help summary { padding: 16px; font-weight: 700; cursor: pointer; list-style: none; display: flex; justify-content: space-between; }
+details.help summary::-webkit-details-marker { display: none; }
+details.help summary::after { content: '›'; color: var(--muted); transition: transform .2s; }
+details.help[open] summary::after { transform: rotate(90deg); }
+.helpbody { padding: 0 16px 14px; font-size: 16px; }
+.helpbody ol, .helpbody ul { padding-left: 20px; margin: 6px 0; }
+.helpbody li { margin: 6px 0; }
